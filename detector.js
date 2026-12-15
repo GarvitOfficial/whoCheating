@@ -30,6 +30,7 @@
   const DOM = {
     canary: document.getElementById('integrity-canary'),
     protectedZone: document.getElementById('protected-zone'),
+    protectedCanvas: document.getElementById('protected-canvas'),
     toast: document.getElementById('block-toast'),
     toastMsg: document.getElementById('block-toast-msg'),
     devtoolsBanner: document.getElementById('devtools-banner'),
@@ -556,6 +557,84 @@
     });
   }
 
+  function renderProtectedCanvas() {
+    const canvas = DOM.protectedCanvas;
+    if (!canvas) return;
+    const containerWidth = Math.max(280, (DOM.protectedZone?.clientWidth || 720) - 36);
+    const dpr = window.devicePixelRatio || 1;
+    const fontSize = 15;
+    const lineHeight = 24;
+    const font = `${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif`;
+
+    const text =
+      'Client-side anti-cheat monitors detect "Enable Copy" extensions by checking whether ' +
+      'user-select: none was overridden by injected CSS, whether native methods like ' +
+      'Event.prototype.preventDefault were hooked, or whether injected <style> / <script> nodes ' +
+      'appear in the DOM. This content is rendered on Canvas so zero DOM text can be selected or copied.';
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.font = font;
+    const words = text.split(' ');
+    const lines = [];
+    let currentLine = '';
+
+    for (const word of words) {
+      const testLine = currentLine ? `${currentLine} ${word}` : word;
+      if (ctx.measureText(testLine).width > containerWidth && currentLine) {
+        lines.push(currentLine);
+        currentLine = word;
+      } else {
+        currentLine = testLine;
+      }
+    }
+    if (currentLine) lines.push(currentLine);
+
+    const height = Math.max(60, lines.length * lineHeight + 6);
+    canvas.width = Math.floor(containerWidth * dpr);
+    canvas.height = Math.floor(height * dpr);
+    canvas.style.width = `${containerWidth}px`;
+    canvas.style.height = `${height}px`;
+
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, containerWidth, height);
+    ctx.font = font;
+    ctx.fillStyle = '#e4e4e7';
+    ctx.textBaseline = 'top';
+
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, 0, idx * lineHeight);
+    });
+  }
+
+  function wipeActiveSelection(source = 'selection') {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) return false;
+    const text = sel.toString().trim();
+    if (!text) return false;
+
+    sel.removeAllRanges();
+    STATE.counts.selectionBypasses += 1;
+    updateCountersUI();
+    setModuleStatus(
+      'context-menu',
+      'danger',
+      'BYPASSED',
+      `Cleared unauthorized text selection (${source})!`
+    );
+    showToast('Text selection is disabled on this page.');
+    recordDetection({
+      key: 'selection-bypass',
+      category: 'SELECTION',
+      severity: 'critical',
+      title: 'Text Selection Bypass Blocked',
+      detail: `Cleared ${text.length} selected char(s) via ${source}.`,
+      cooldownMs: 1200,
+    });
+    return true;
+  }
+
   // 4. Input Guards (Right-Click, Copy/Paste, Selection, Inspect Shortcuts)
   function setupInputGuards() {
     window.addEventListener(
@@ -601,69 +680,70 @@
       false
     );
 
+    const handleClipboardBlock = (evtName, e) => {
+      if (evtName === 'copy' || evtName === 'cut') {
+        try {
+          e.clipboardData?.setData('text/plain', '');
+          e.clipboardData?.setData('text/html', '');
+        } catch {
+          // Ignore if clipboardData is read-only
+        }
+        window.getSelection()?.removeAllRanges();
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      STATE.counts.copyAttempts += 1;
+      updateCountersUI();
+      showToast(`${evtName.toUpperCase()} action is blocked on this page.`);
+      recordDetection({
+        key: `blocked-${evtName}`,
+        category: 'CLIPBOARD',
+        severity: 'high',
+        title: `${evtName.toUpperCase()} Attempt Blocked`,
+        detail: `Intercepted ${evtName} on ${describeDomNode(e.target)}`,
+        cooldownMs: 600,
+      });
+    };
+
     for (const evtName of ['copy', 'cut', 'paste']) {
+      window.addEventListener(evtName, (e) => handleClipboardBlock(evtName, e), true);
+      document.addEventListener(evtName, (e) => {
+        if (evtName === 'copy' || evtName === 'cut') {
+          try {
+            e.clipboardData?.setData('text/plain', '');
+          } catch {
+            // Ignore
+          }
+        }
+        e.preventDefault();
+      }, false);
+    }
+
+    // Block selection and drag globally across the entire page
+    for (const evtName of ['selectstart', 'dragstart']) {
       window.addEventListener(
         evtName,
         (e) => {
           e.preventDefault();
           e.stopPropagation();
-          STATE.counts.copyAttempts += 1;
-          updateCountersUI();
-          showToast(`${evtName.toUpperCase()} action is blocked on this page.`);
-          recordDetection({
-            key: `blocked-${evtName}`,
-            category: 'CLIPBOARD',
-            severity: 'high',
-            title: `${evtName.toUpperCase()} Attempt Blocked`,
-            detail: `Intercepted ${evtName} on ${describeDomNode(e.target)}`,
-            cooldownMs: 600,
-          });
         },
         true
       );
     }
 
-    DOM.protectedZone.addEventListener(
-      'selectstart',
+    window.addEventListener(
+      'mousedown',
       (e) => {
-        e.preventDefault();
-        e.stopPropagation();
+        if (e.detail > 1 || e.shiftKey) {
+          e.preventDefault();
+        }
       },
       true
     );
 
-    document.addEventListener('selectionchange', () => {
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed) return;
-      const text = sel.toString().trim();
-      if (!text) return;
-
-      const anchorInProtected =
-        sel.anchorNode && DOM.protectedZone.contains(sel.anchorNode);
-      const focusInProtected =
-        sel.focusNode && DOM.protectedZone.contains(sel.focusNode);
-
-      if (anchorInProtected || focusInProtected) {
-        sel.removeAllRanges();
-        STATE.counts.selectionBypasses += 1;
-        updateCountersUI();
-        setModuleStatus(
-          'context-menu',
-          'danger',
-          'BYPASSED',
-          'Text selection occurred inside user-select: none zone!'
-        );
-        showToast('Unauthorized text selection detected and cleared.');
-        recordDetection({
-          key: 'selection-bypass',
-          category: 'SELECTION',
-          severity: 'critical',
-          title: 'Protected Text Selection Bypass Detected',
-          detail: `Cleared unauthorized selection (${text.length} chars) inside protected exam zone.`,
-          cooldownMs: 1500,
-        });
-      }
-    });
+    document.addEventListener('selectionchange', () => wipeActiveSelection('selectionchange'));
+    window.addEventListener('mouseup', () => wipeActiveSelection('mouseup'), true);
+    window.addEventListener('keyup', () => wipeActiveSelection('keyup'), true);
 
     window.addEventListener(
       'keydown',
@@ -684,11 +764,9 @@
             key === 'U' ? 'View Source' : key === 'S' ? 'Save Page' : 'Print'
           })`;
         } else if (ctrlOrMeta && ['C', 'X', 'A'].includes(key)) {
-          const activeInProtected = DOM.protectedZone.contains(document.activeElement);
-          if (activeInProtected || key === 'C' || key === 'X') {
-            blockedLabel = `${e.metaKey ? 'Cmd' : 'Ctrl'}+${key} (Copy/Cut/Select)`;
-            isCopyKey = true;
-          }
+          blockedLabel = `${e.metaKey ? 'Cmd' : 'Ctrl'}+${key} (Copy/Cut/Select All)`;
+          isCopyKey = true;
+          window.getSelection()?.removeAllRanges();
         }
 
         if (blockedLabel) {
@@ -898,6 +976,8 @@
   }
 
   function init() {
+    renderProtectedCanvas();
+    window.addEventListener('resize', renderProtectedCanvas);
     setupInputGuards();
     setupFocusListeners();
     startDomMutationObserver();
@@ -908,7 +988,7 @@
       category: 'SYSTEM',
       severity: 'info',
       title: 'ExamGuard Telemetry Initialized',
-      detail: 'Right-click block, inspect shortcut block, tab-switch tracker, and extension guards active.',
+      detail: 'Canvas content lock, clipboard poisoner, right-click/inspect blocks, and extension guards active.',
       cooldownMs: 0,
     });
 
@@ -916,6 +996,7 @@
     updateCountersUI();
     renderNamedArtifacts();
 
+    setInterval(() => wipeActiveSelection('guard-loop'), 100);
     setInterval(() => {
       checkCssOverrides();
       checkPrototypeIntegrity();

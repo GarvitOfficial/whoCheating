@@ -99,13 +99,8 @@
       </div>
 
       <div id="protected-zone" class="protected-zone" tabindex="0">
-        <div class="question-meta">Sample Exam Question &bull; Protected Content</div>
-        <p class="question-text">
-          Client-side anti-cheat monitors detect "Enable Copy" extensions by checking whether
-          <code>user-select: none</code> was overridden by injected CSS, whether native methods like
-          <code>Event.prototype.preventDefault</code> were hooked, or whether injected
-          <code>&lt;style&gt;</code> / <code>&lt;script&gt;</code> nodes appear in the DOM.
-        </p>
+        <div class="question-meta">Sample Exam Question &bull; Canvas-Protected Content</div>
+        <canvas id="protected-canvas" class="protected-canvas"></canvas>
         <div class="protected-tags">
           <span>Selection: Blocked</span>
           <span>Right-Click: Blocked</span>
