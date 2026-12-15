@@ -5,7 +5,7 @@
     <strong>Client-side copy-extension detector, inspect blocker, and session integrity monitor.</strong>
   </p>
   <p>
-    <a href="https://garvitofficial.github.io/whoCheating/">Live Demo</a>
+    <a href="https://garvitbhardwaj.dev/whoCheating/">Live Demo</a>
     &nbsp;&middot;&nbsp;
     <a href="#what-it-detects">What It Detects</a>
     &nbsp;&middot;&nbsp;
@@ -20,7 +20,7 @@
 **ExamGuard** is a zero-dependency, static web application built to demonstrate and test how browser-based exams can detect copy-enabling extensions (*Enable Copy*, *Simple Allow Copy*, *SuperCopy*, *Absolute Enable Right Click & Copy*, etc.), block right-click and DevTools shortcuts, and log tab-switching or focus-loss behavior in real time.
 
 It runs completely in the browser and is hosted on **GitHub Pages**:
-> **Live Site:** https://garvitofficial.github.io/whoCheating/
+> **Live Site:** https://garvitbhardwaj.dev/whoCheating/
 
 ---
 
