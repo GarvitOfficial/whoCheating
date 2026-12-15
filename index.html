@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ExamGuard — Anti-Cheat &amp; Extension Monitor</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Hidden Canary Element to detect CSS/Extension overrides -->
+  <div id="integrity-canary" class="protected-canary" aria-hidden="true">
+    CANARY_PROTECTED_TEXT_DO_NOT_COPY
+  </div>
+
+  <!-- Blocked Action Toast -->
+  <div id="block-toast" class="block-toast" role="alert" aria-live="assertive" hidden>
+    <span class="toast-dot"></span>
+    <span id="block-toast-msg">Action blocked by ExamGuard</span>
+  </div>
+
+  <!-- DevTools Warning Banner -->
+  <div id="devtools-banner" class="devtools-banner" hidden>
+    <div class="devtools-banner-inner">
+      <strong>Developer Tools Detected:</strong>
+      <span>Inspect / DevTools appears to be open. This session has been flagged.</span>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-logo" src="assets/logo.svg" alt="ExamGuard logo" width="40" height="40" />
+        <div>
+          <div class="brand-title-row">
+            <h1>ExamGuard</h1>
+            <span id="threat-badge" class="threat-badge secure">SECURE</span>
+          </div>
+          <p class="subtitle">Copy-extension detector, inspect blocker &amp; session telemetry</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="integrity-pill">
+          <span class="integrity-label">Integrity Score</span>
+          <span id="integrity-score" class="integrity-value">100%</span>
+        </div>
+        <button id="rescan-btn" class="btn btn-primary" type="button">Run Deep Scan</button>
+        <button id="export-btn" class="btn btn-secondary" type="button">Export JSON</button>
+        <button id="clear-btn" class="btn btn-ghost" type="button">Reset</button>
+      </div>
+    </header>
+
+    <!-- Top KPI Counter Strip -->
+    <section class="kpi-strip" aria-label="Violation counters">
+      <div class="kpi-card">
+        <span class="kpi-label">Tab Switches</span>
+        <span class="kpi-value" id="count-tab-switch">0</span>
+        <span class="kpi-sub" id="sub-tab-switch">Currently focused</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Window Blurs</span>
+        <span class="kpi-value" id="count-window-blur">0</span>
+        <span class="kpi-sub">Focus lost events</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Right-Clicks Blocked</span>
+        <span class="kpi-value" id="count-right-click">0</span>
+        <span class="kpi-sub">Context menu guard</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Inspect / Shortcuts</span>
+        <span class="kpi-value" id="count-shortcuts">0</span>
+        <span class="kpi-sub" id="sub-devtools">DevTools: Closed</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Copy / Select Blocked</span>
+        <span class="kpi-value" id="count-copy">0</span>
+        <span class="kpi-sub">Clipboard &amp; selection</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Extension / Tamper</span>
+        <span class="kpi-value" id="count-tamper">0</span>
+        <span class="kpi-sub">CSS, API &amp; DOM</span>
+      </div>
+    </section>
+
+    <!-- Section 1: Protected Exam Sandbox -->
+    <section class="card">
+      <div class="section-header">
+        <div>
+          <h2>1. Protected Exam Zone</h2>
+          <p class="section-desc">
+            Try right-clicking, selecting text, copying (<kbd>Ctrl/Cmd+C</kbd>), pressing <kbd>F12</kbd> / <kbd>Cmd+Opt+I</kbd>, or enabling a copy-paste extension.
+          </p>
+        </div>
+        <span class="pill-ok">LOCKDOWN ACTIVE</span>
+      </div>
+
+      <div id="protected-zone" class="protected-zone" tabindex="0">
+        <div class="question-meta">Sample Exam Question &bull; Protected Content</div>
+        <p class="question-text">
+          Client-side anti-cheat monitors detect "Enable Copy" extensions by checking whether
+          <code>user-select: none</code> was overridden by injected CSS, whether native methods like
+          <code>Event.prototype.preventDefault</code> were hooked, or whether injected
+          <code>&lt;style&gt;</code> / <code>&lt;script&gt;</code> nodes appear in the DOM.
+        </p>
+        <div class="protected-tags">
+          <span>Selection: Blocked</span>
+          <span>Right-Click: Blocked</span>
+          <span>Copy / Cut / Paste: Blocked</span>
+          <span>Inspect Shortcuts: Blocked</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Extension & Tampering Inspector -->
+    <section class="section-block">
+      <div class="section-title-bar">
+        <h2>2. Extension &amp; Tampering Detection</h2>
+        <span class="section-hint">Detailed status and named artifacts for each check</span>
+      </div>
+
+      <div class="three-col-grid">
+        <!-- CSS & User-Select -->
+        <div class="card module-card" data-module="css-override">
+          <div class="module-head">
+            <h3>CSS &amp; User-Select</h3>
+            <span class="status-chip ok" id="status-css-override">PASS</span>
+          </div>
+          <p class="module-detail" id="detail-css-override">
+            Protected canary maintains <code>user-select: none</code>.
+          </p>
+          <div class="kv-list">
+            <div class="kv-row">
+              <span>Canary Computed</span>
+              <code id="kv-canary-select">none</code>
+            </div>
+            <div class="kv-row">
+              <span>Protected Zone</span>
+              <code id="kv-zone-select">none</code>
+            </div>
+          </div>
+        </div>
+
+        <!-- Native API Integrity -->
+        <div class="card module-card" data-module="prototype-integrity">
+          <div class="module-head">
+            <h3>Native API Integrity</h3>
+            <span class="status-chip ok" id="status-prototype-integrity">PASS</span>
+          </div>
+          <p class="module-detail" id="detail-prototype-integrity">
+            All monitored browser APIs are native.
+          </p>
+          <ul class="api-list" id="api-integrity-list">
+            <li><span>addEventListener</span><code class="tag-native">Native</code></li>
+            <li><span>preventDefault</span><code class="tag-native">Native</code></li>
+            <li><span>stopPropagation</span><code class="tag-native">Native</code></li>
+            <li><span>getSelection</span><code class="tag-native">Native</code></li>
+          </ul>
+        </div>
+
+        <!-- DOM & Extension Injection -->
+        <div class="card module-card" data-module="dom-injection">
+          <div class="module-head">
+            <h3>DOM &amp; Extension Injection</h3>
+            <span class="status-chip ok" id="status-dom-injection">PASS</span>
+          </div>
+          <p class="module-detail" id="detail-dom-injection">
+            No injected extension styles, scripts, or inline overrides found.
+          </p>
+          <div class="named-artifacts" id="named-artifacts-box">
+            <span class="empty-muted">No suspicious DOM nodes detected.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Behavior & Input Guard -->
+    <section class="section-block">
+      <div class="section-title-bar">
+        <h2>3. Behavior, Focus &amp; Input Guards</h2>
+        <span class="section-hint">Tracks tab switches, focus loss, right-clicks, and DevTools state</span>
+      </div>
+
+      <div class="three-col-grid">
+        <div class="card module-card" data-module="focus-automation">
+          <div class="module-head">
+            <h3>Tab Switch &amp; Focus</h3>
+            <span class="status-chip ok" id="status-focus-automation">FOCUSED</span>
+          </div>
+          <p class="module-detail" id="detail-focus-automation">
+            Window is active and focused. No automation flags.
+          </p>
+          <div class="kv-list">
+            <div class="kv-row">
+              <span>Tab Switches</span>
+              <code id="kv-tab-switches">0</code>
+            </div>
+            <div class="kv-row">
+              <span>Window Blurs</span>
+              <code id="kv-window-blurs">0</code>
+            </div>
+            <div class="kv-row">
+              <span>WebDriver</span>
+              <code id="kv-webdriver">false</code>
+            </div>
+          </div>
+        </div>
+
+        <div class="card module-card" data-module="context-menu">
+          <div class="module-head">
+            <h3>Right-Click &amp; Copy Guard</h3>
+            <span class="status-chip ok" id="status-context-menu">ACTIVE</span>
+          </div>
+          <p class="module-detail" id="detail-context-menu">
+            Blocking context menu, copy/cut/paste, and selection bypasses.
+          </p>
+          <div class="kv-list">
+            <div class="kv-row">
+              <span>Right-Clicks</span>
+              <code id="kv-right-clicks">0</code>
+            </div>
+            <div class="kv-row">
+              <span>Copy / Cut / Paste</span>
+              <code id="kv-copy-attempts">0</code>
+            </div>
+            <div class="kv-row">
+              <span>Selection Bypasses</span>
+              <code id="kv-selection-bypasses">0</code>
+            </div>
+          </div>
+        </div>
+
+        <div class="card module-card" data-module="devtools">
+          <div class="module-head">
+            <h3>Inspect &amp; DevTools Guard</h3>
+            <span class="status-chip ok" id="status-devtools">ACTIVE</span>
+          </div>
+          <p class="module-detail" id="detail-devtools">
+            Blocking F12 / Ctrl+Shift+I / Cmd+Opt+I and monitoring DevTools.
+          </p>
+          <div class="kv-list">
+            <div class="kv-row">
+              <span>DevTools Status</span>
+              <code id="kv-devtools-state">Closed</code>
+            </div>
+            <div class="kv-row">
+              <span>Shortcuts Blocked</span>
+              <code id="kv-shortcuts-blocked">0</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Live Detection Telemetry Log -->
+    <section class="card log-section">
+      <div class="section-header">
+        <div>
+          <h2>4. Detection Telemetry Log</h2>
+          <p class="section-desc">Chronological feed of every blocked action, tab switch, and extension signature</p>
+        </div>
+        <div class="filter-bar" role="tablist" aria-label="Filter detections">
+          <button class="filter-btn active" data-filter="all" type="button">All</button>
+          <button class="filter-btn" data-filter="critical" type="button">Critical</button>
+          <button class="filter-btn" data-filter="high" type="button">High</button>
+          <button class="filter-btn" data-filter="medium" type="button">Medium</button>
+          <button class="filter-btn" data-filter="info" type="button">Info</button>
+        </div>
+      </div>
+
+      <div class="log-table-wrap">
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Severity</th>
+              <th>Category</th>
+              <th>Event</th>
+              <th>Details / Evidence</th>
+            </tr>
+          </thead>
+          <tbody id="event-log"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>ExamGuard Static Client Monitor &bull; Ready for GitHub Pages</span>
+      <span id="env-summary">Checking environment...</span>
+    </footer>
+  </div>
+
+  <script src="detector.js"></script>
+</body>
+</html>
